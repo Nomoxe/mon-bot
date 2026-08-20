@@ -31,6 +31,10 @@ console.log('🔄 3 - Stock chargé');
 // === SALON AUTORISÉ (MET L'ID DE TON SALON ICI) ===
 const SALON_ID = '1539947074022285423';
 
+// === COOLDOWN 5 MINUTES ===
+const cooldowns = new Map();
+const COOLDOWN_TIME = 300000; // 5 minutes en millisecondes
+
 // === QUAND LE BOT EST PRÊT ===
 client.on('ready', () => {
   console.log('✅ Bot connecté !');
@@ -55,7 +59,7 @@ client.on('messageCreate', async (msg) => {
   const args = msg.content.slice(1).split(' ');
   const cmd = args[0].toLowerCase();
 
-  console.log(`⚡ Commande détectée : ${cmd}`);
+  console.log(`⚡ Commande détectée : ${cmd} de ${msg.author.tag}`);
 
   // !add pseudo mdp — Ajouter un compte (tout le monde)
   if (cmd === 'add') {
@@ -72,17 +76,33 @@ client.on('messageCreate', async (msg) => {
     return;
   }
 
-  // !get — Distribuer un compte
+  // !get — Distribuer un compte (avec cooldown 5 min)
   if (cmd === 'get') {
+    // Vérifier le cooldown
+    if (cooldowns.has(msg.author.id)) {
+      const remaining = cooldowns.get(msg.author.id) - Date.now();
+      if (remaining > 0) {
+        const minutes = Math.floor(remaining / 60000);
+        const secondes = Math.floor((remaining % 60000) / 1000);
+        processing = false;
+        return msg.reply(`⏳ Attends ${minutes}m${secondes}s avant de refaire **!get**`);
+      }
+    }
+
     const pseudos = Object.keys(stock);
     if (pseudos.length === 0) {
       processing = false;
       return msg.reply('❌ Plus de comptes disponibles.');
     }
+    
     const pseudo = pseudos[0];
     const mdp = stock[pseudo];
     delete stock[pseudo];
     saveStock(stock);
+    
+    // Démarrer le cooldown
+    cooldowns.set(msg.author.id, Date.now() + COOLDOWN_TIME);
+    
     await msg.reply(`✅ Voici ton compte : **${pseudo}** / **${mdp}**`);
     processing = false;
     return;
@@ -100,6 +120,7 @@ client.on('messageCreate', async (msg) => {
   if (cmd === 'reset') {
     stock = {};
     saveStock(stock);
+    cooldowns.clear();
     await msg.reply('🗑️ Stock réinitialisé.');
     processing = false;
     return;
